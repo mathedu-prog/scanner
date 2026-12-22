@@ -436,9 +436,69 @@ function detect(source){
       if(score>bestScore){ bestScore=score; bestQ=q; }
     }
   }
-  if(bestQ){ // 四角向中心內收約 0.7 個縮圖像素，避免背景滲入成邊緣虛線
-    const cx=bestQ.reduce((a,p)=>a+p.x,0)/4, cy=bestQ.reduce((a,p)=>a+p.y,0)/4;
-    return {ok:true, quad:bestQ.map(p=>{ const k=1-.9/Math.max(1,Math.hypot(p.x-cx,p.y-cy)); return {x:Math.min(sw,(cx+(p.x-cx)*k)*sw/w), y:Math.min(sh,(cy+(p.y-cy)*k)*sh/h)}; })};
+  /* ---- 邊緣線法：Sobel 梯度 → 方向約束 Hough → 四線組合 → 以邊緣支持度評分 ---- */
+  const mag=new Float32Array(w*h), gxA=new Float32Array(w*h), gyA=new Float32Array(w*h);
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){
+    const i=y*w+x, gx=(blur[i-w+1]+2*blur[i+1]+blur[i+w+1])-(blur[i-w-1]+2*blur[i-1]+blur[i+w-1]),
+          gy=(blur[i+w-1]+2*blur[i+w]+blur[i+w+1])-(blur[i-w-1]+2*blur[i-w]+blur[i-w+1]);
+    gxA[i]=gx; gyA[i]=gy; mag[i]=Math.hypot(gx,gy);
+  }
+  const sorted=Float32Array.from(mag).sort(), T=Math.max(30,sorted[Math.floor(sorted.length*.8)]);
+  const hit=(x,y,nx,ny)=>{ // (x,y) 附近 ±2px 沿法線方向是否有同向強邊
+    for(let k=-2;k<=2;k++){ const px=Math.round(x+nx*k), py=Math.round(y+ny*k); if(px<1||py<1||px>=w-1||py>=h-1) continue;
+      const i=py*w+px; if(mag[i]>T && Math.abs(gxA[i]*nx+gyA[i]*ny)/mag[i]>.6) return true; }
+    return false; };
+  const support=(q)=>{ // 回傳 {mean,min}：四邊被強邊覆蓋的比例
+    let sum=0,min=1;
+    for(let i=0;i<4;i++){ const p=q[i],c=q[(i+1)%4], L=Math.max(4,Math.round(dist(p,c))), nx=-(c.y-p.y)/dist(p,c), ny=(c.x-p.x)/dist(p,c); let n=0;
+      for(let t=0;t<L;t++){ if(hit(p.x+(c.x-p.x)*t/L,p.y+(c.y-p.y)*t/L,nx,ny)) n++; }
+      const f=n/L; if(f<.3) return {mean:0,min:f}; sum+=f; min=Math.min(min,f); }
+    return {mean:sum/4,min}; };
+  const valid=(q)=>{ const ar=polyArea(q)/(w*h); return isConvex(q)&&ar>=.12&&ar<=.94&&angleOk(q)&&sideOk(q); };
+  const pool=[]; // 候選：亮度法結果 + Hough 組合
+  if(bestQ) pool.push(bestQ);
+  { // Hough 累加器（θ 以 2° 為單位，只在梯度方向 ±10° 內投票）
+    const NT=90, diag=Math.ceil(Math.hypot(w,h)), NR=diag*2+1, acc=new Float32Array(NT*NR), cs=[],sn=[];
+    for(let t=0;t<NT;t++){ cs.push(Math.cos(t*Math.PI/NT)); sn.push(Math.sin(t*Math.PI/NT)); }
+    for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){
+      const i=y*w+x; if(mag[i]<=T) continue;
+      let ph=Math.atan2(gyA[i],gxA[i]); if(ph<0) ph+=Math.PI; if(ph>=Math.PI) ph-=Math.PI;
+      const c=Math.round(ph/(Math.PI/NT));
+      for(let k=-5;k<=5;k++){ const t=((c+k)%NT+NT)%NT, r=Math.round(x*cs[t]+y*sn[t])+diag; acc[t*NR+r]+=mag[i]; }
+    }
+    const cells=[]; const thr=Math.max(...acc)*.18;
+    for(let t=0;t<NT;t++) for(let r=0;r<NR;r++){ const v=acc[t*NR+r]; if(v>thr) cells.push([v,t,r]); }
+    cells.sort((a,b)=>b[0]-a[0]);
+    const lines=[];
+    for(const [v,t,r] of cells){
+      if(lines.length>=70) break;
+      if(lines.some(l=>{ let dt=Math.abs(l.t-t); dt=Math.min(dt,NT-dt); return dt<=3&&Math.abs(l.r-r)<=5; })) continue;
+      lines.push({t,r,v,th:t*Math.PI/NT,rho:r-diag});
+    }
+    const Hs=lines.filter(l=>Math.abs(Math.sin(l.th))>.64).slice(0,14), Vs=lines.filter(l=>Math.abs(Math.sin(l.th))<=.64).slice(0,14);
+    const yAt=l=>(l.rho-(w/2)*Math.cos(l.th))/Math.sin(l.th), xAt=l=>(l.rho-(h/2)*Math.sin(l.th))/Math.cos(l.th);
+    const cross=(a,b)=>{ const d=Math.sin(b.th-a.th); if(Math.abs(d)<.3) return null;
+      return {x:(a.rho*Math.sin(b.th)-b.rho*Math.sin(a.th))/d, y:(b.rho*Math.cos(a.th)-a.rho*Math.cos(b.th))/d}; };
+    const cl=p=>p&&{x:Math.min(w,Math.max(0,p.x)),y:Math.min(h,Math.max(0,p.y))};
+    for(let i=0;i<Hs.length;i++) for(let j=i+1;j<Hs.length;j++){
+      const [tp,bt]=yAt(Hs[i])<yAt(Hs[j])?[Hs[i],Hs[j]]:[Hs[j],Hs[i]]; if(yAt(bt)-yAt(tp)<h*.2) continue;
+      for(let m=0;m<Vs.length;m++) for(let n=m+1;n<Vs.length;n++){
+        const [lf,rt]=xAt(Vs[m])<xAt(Vs[n])?[Vs[m],Vs[n]]:[Vs[n],Vs[m]]; if(xAt(rt)-xAt(lf)<w*.2) continue;
+        const q=[cross(tp,lf),cross(tp,rt),cross(bt,rt),cross(bt,lf)].map(cl); if(q.some(p=>!p)) continue;
+        if(valid(q)) pool.push(q);
+      }
+    }
+  }
+  let pick=null, pickScore=0;
+  for(const q of pool){
+    const sp=support(q), ar=polyArea(q)/(w*h);
+    if(!valid(q)||sp.mean<.5||sp.min<.3) continue;
+    const sc=(sp.mean*.7+sp.min*.3)*(.35+.65*Math.sqrt(ar));
+    if(sc>pickScore){ pickScore=sc; pick=q; }
+  }
+  if(pick){ // 四角向中心內收約 0.7 個縮圖像素，避免背景滲入成邊緣虛線
+    const cx=pick.reduce((a,p)=>a+p.x,0)/4, cy=pick.reduce((a,p)=>a+p.y,0)/4;
+    return {ok:true, quad:pick.map(p=>{ const k=1-.9/Math.max(1,Math.hypot(p.x-cx,p.y-cy)); return {x:Math.min(sw,(cx+(p.x-cx)*k)*sw/w), y:Math.min(sh,(cy+(p.y-cy)*k)*sh/h)}; })};
   }
   return {ok:false, quad:insetQuad(sw,sh)};
 }
