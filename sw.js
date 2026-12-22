@@ -1,5 +1,5 @@
 /* 拍正掃描：離線快取（網路優先，失敗時取快取） */
-const CACHE = 'paizheng-v1';
+const CACHE = 'paizheng-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('paizheng-') && k !== CACHE).map(k => caches.delete(k))))

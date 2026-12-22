@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <title>拍正掃描</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--or:#F7630C;--bar:rgba(15,23,42,.82);--line:rgba(148,163,184,.22);--tx:#f1f5f9;--mut:#94a3b8;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -1121,16 +1124,7 @@ window.addEventListener('beforeunload',e=>{ if(state.pages.length && !readHist()
 
 /* ===== 模組 13：PWA ===== */
 function setupPWA(){
-  try{
-    // 圖示使用同資料夾的圖檔；blob 版 manifest 必須用絕對網址
-    const abs=f=>new URL(f,location.href).href;
-    const here=location.href.split('#')[0];
-    const manifest={name:'拍正掃描',short_name:'拍正掃描',start_url:here,scope:here.replace(/[^/]*$/,''),display:'standalone',background_color:'#ffffff',theme_color:'#000000',
-      icons:[{src:abs('icon-192.png'),sizes:'192x192',type:'image/png'},{src:abs('icon-512.png'),sizes:'512x512',type:'image/png'}]};
-    const add=(rel,href)=>{ const l=document.createElement('link'); l.rel=rel; l.href=href; document.head.appendChild(l); };
-    add('apple-touch-icon',abs('apple-touch-icon.png')); add('icon',abs('icon-192.png'));
-    add('manifest',URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'})));
-  }catch(e){ console.warn(e); }
+  // 圖示與 manifest 已改為 <head> 內的靜態檔案（Android 需要真實網址才會採用）
   // 離線快取需要同資料夾的 sw.js；沒有時靜默略過
   try{ if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch{}
   window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvt=e; $('installBtn').hidden=false; });
