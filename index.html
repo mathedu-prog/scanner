@@ -400,29 +400,45 @@ function detect(source){
     sb+=t*hist[t]; const diff=sb/wb-(total-sb)/wf, v=wb*wf*diff*diff;
     if(v>best){best=v;th=t;}
   }
-  // 最大亮區連通元件
+  /* 嘗試多組門檻（Otsu 及較低門檻，適應彩色封面）與兩種極性，
+     每個候選區域都要通過「像矩形」檢查，再挑分數最高者 */
   const seen=new Uint8Array(w*h), stack=new Int32Array(w*h);
-  let bestCount=0, bestQ=null;
-  for(let start=0;start<w*h;start++){
-    if(seen[start]||blur[start]<=th) continue;
-    let top=0,count=0; stack[top++]=start; seen[start]=1;
-    let tl=1e9,br=-1e9,tr=-1e9,bl=1e9, q=[0,0,0,0];
-    while(top){
-      const p=stack[--top], x=p%w, y=(p/w)|0; count++;
-      const s=x+y, df=x-y;
-      if(s<tl){tl=s;q[0]={x:x,y:y};} if(df>tr){tr=df;q[1]={x:x+1,y:y};}
-      if(s>br){br=s;q[2]={x:x+1,y:y+1};} if(df<bl){bl=df;q[3]={x:x,y:y+1};}
-      for(const n of [x>0?p-1:-1, x<w-1?p+1:-1, p-w, p+w]) if(n>=0&&n<w*h&&!seen[n]&&blur[n]>th){seen[n]=1;stack[top++]=n;}
+  const angleOk=(q)=>{ // 四個內角需在 55°～125°
+    for(let i=0;i<4;i++){ const p=q[i],a=q[(i+3)%4],c=q[(i+1)%4];
+      const v1={x:a.x-p.x,y:a.y-p.y}, v2={x:c.x-p.x,y:c.y-p.y}, l=Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y);
+      if(!l) return false; const deg=Math.acos(Math.max(-1,Math.min(1,(v1.x*v2.x+v1.y*v2.y)/l)))*180/Math.PI;
+      if(deg<55||deg>125) return false; }
+    return true; };
+  const sideOk=(q)=>{ const r1=dist(q[0],q[1])/Math.max(1,dist(q[3],q[2])), r2=dist(q[0],q[3])/Math.max(1,dist(q[1],q[2]));
+    return r1>.5&&r1<2&&r2>.5&&r2<2; };
+  let bestQ=null, bestScore=0;
+  const tries=[[th,1],[th*.8,1],[th*.62,1],[th,-1]];
+  for(const [t,pol] of tries){
+    seen.fill(0);
+    for(let start=0;start<w*h;start++){
+      if(seen[start]||(pol>0?blur[start]<=t:blur[start]>=t)) continue;
+      let top=0,count=0; stack[top++]=start; seen[start]=1;
+      let tl=1e9,br=-1e9,tr=-1e9,bl=1e9, q=[0,0,0,0];
+      while(top){
+        const p=stack[--top], x=p%w, y=(p/w)|0; count++;
+        const s=x+y, df=x-y;
+        if(s<tl){tl=s;q[0]={x:x,y:y};} if(df>tr){tr=df;q[1]={x:x+1,y:y};}
+        if(s>br){br=s;q[2]={x:x+1,y:y+1};} if(df<bl){bl=df;q[3]={x:x,y:y+1};}
+        for(const n of [x>0?p-1:-1, x<w-1?p+1:-1, p-w, p+w]){
+          if(n<0||n>=w*h||seen[n]) continue;
+          if(pol>0?blur[n]>t:blur[n]<t){ seen[n]=1; stack[top++]=n; }
+        }
+      }
+      if(count<w*h*.1) continue;
+      const area=polyArea(q), ar=area/(w*h), fill=count/Math.max(1,area);
+      if(!isConvex(q)||ar<.12||ar>.94||fill<.86||fill>1.15||!angleOk(q)||!sideOk(q)) continue;
+      const score=fill*Math.sqrt(ar);
+      if(score>bestScore){ bestScore=score; bestQ=q; }
     }
-    if(count>bestCount){bestCount=count;bestQ=q;}
   }
-  if(bestQ){
-    const area=polyArea(bestQ)/(w*h), fill=bestCount/Math.max(1,polyArea(bestQ));
-    if(isConvex(bestQ)&&area>=.12&&area<=.94&&fill>.68&&fill<1.3)
-      { // 四角向中心內收約 0.7 個縮圖像素，避免背景滲入成邊緣虛線
-      const cx=bestQ.reduce((a,p)=>a+p.x,0)/4, cy=bestQ.reduce((a,p)=>a+p.y,0)/4;
-      return {ok:true, quad:bestQ.map(p=>{ const k=1-.9/Math.max(1,Math.hypot(p.x-cx,p.y-cy)); return {x:Math.min(sw,(cx+(p.x-cx)*k)*sw/w), y:Math.min(sh,(cy+(p.y-cy)*k)*sh/h)}; })};
-    }
+  if(bestQ){ // 四角向中心內收約 0.7 個縮圖像素，避免背景滲入成邊緣虛線
+    const cx=bestQ.reduce((a,p)=>a+p.x,0)/4, cy=bestQ.reduce((a,p)=>a+p.y,0)/4;
+    return {ok:true, quad:bestQ.map(p=>{ const k=1-.9/Math.max(1,Math.hypot(p.x-cx,p.y-cy)); return {x:Math.min(sw,(cx+(p.x-cx)*k)*sw/w), y:Math.min(sh,(cy+(p.y-cy)*k)*sh/h)}; })};
   }
   return {ok:false, quad:insetQuad(sw,sh)};
 }
