@@ -42,6 +42,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
 .center>*{pointer-events:auto}
 .primary{background:var(--or);color:#fff;font-weight:600;padding:0 18px}
 .ghost{border:1px solid var(--line);padding:0 14px;background:#0f172acc}
+#camBtn{display:none!important}
 #camHelp{display:none;position:absolute;left:14px;right:14px;bottom:14px;padding:14px;border-radius:16px;background:#0f172af2;border:1px solid var(--line);z-index:4}
 #camHelp div.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 #count{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:10px;z-index:3}
@@ -130,7 +131,8 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
         <b id="camErr">無法使用相機</b>
         <p>iPhone：設定 &gt; Safari &gt; 相機，改為「允許」後重新整理。網頁須以 https 開啟才能使用相機。</p>
         <div class="row">
-          <button class="primary" data-act="import">從相簿匯入</button>
+          <button class="primary" data-act="camera">重試相機</button>
+          <button class="ghost" data-act="import">從相簿匯入</button>
           <button class="ghost" data-act="useSample">使用範例拍攝</button>
           <button class="ghost" data-act="closeHelp">關閉</button>
         </div>
@@ -238,6 +240,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
     <h3>選單<button data-act="closeSheet" aria-label="關閉"><svg class="ic"><use href="#i-x"/></svg></button></h3>
     <div class="grid2">
       <button class="ghost" data-act="install" id="installBtn" hidden>安裝 App</button>
+      <button class="ghost" data-act="camera">啟用相機</button>
       <button class="ghost" data-act="history">我的掃描</button>
       <button class="ghost" data-act="useSample">使用範例拍攝</button>
       <button class="ghost" data-act="import">匯入圖片</button>
@@ -301,7 +304,7 @@ const MODES = {
   photo:     {name:'相片', ratio:0,     label:'自由比例'}
 };
 const OCR_FAIL = '（OCR 未完成，文字可於此編輯）';
-const state = { mode:'document', pages:[], draft:null, sid:'s'+Date.now(), auto:false, editingLight:null };
+const state = { mode:'document', pages:[], draft:null, sid:'s'+Date.now(), auto:true, editingLight:null };
 
 const nextFrame = () => new Promise(r => { let done=false; const f=()=>{ if(!done){done=true;r();} }; requestAnimationFrame(f); setTimeout(f,60); });
 const makeCanvas = (w,h) => { const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; };
@@ -380,7 +383,7 @@ async function warp(src, quad, onProgress, size){
 }
 
 /* ===== 模組 2：邊緣偵測（240px → 灰階 → 高斯 → Otsu → 最大連通區 → 四象限極值） ===== */
-function detect(source){
+function detect(source, prev){
   const small=fit(source,240), w=small.width, h=small.height;
   const sw=source.videoWidth||source.width, sh=source.videoHeight||source.height;
   const d=ctx2d(small).getImageData(0,0,w,h).data, gray=new Float32Array(w*h);
@@ -496,7 +499,8 @@ function detect(source){
   for(const q of pool){
     const sp=support(q), ar=polyArea(q)/(w*h);
     if(!valid(q)||sp.mean<.5||sp.min<.3) continue;
-    const sc=(sp.mean*.7+sp.min*.3)*(.35+.65*Math.sqrt(ar));
+    let sc=(sp.mean*.7+sp.min*.3)*(.35+.65*Math.sqrt(ar));
+    if(prev){ const k=w/sw, dd=q.reduce((a,p,i)=>a+Math.hypot(p.x-prev[i].x*k,p.y-prev[i].y*k),0)/4/Math.hypot(w,h); sc*=1+.3*Math.max(0,1-dd/.1); }
     if(sc>pickScore){ pickScore=sc; pick=q; }
   }
   if(pick){ // 四角向中心內收約 0.7 個縮圖像素，避免背景滲入成邊緣虛線
@@ -676,22 +680,34 @@ function layoutGuide(){ // 參考框與格線開關連動
 
 /* 即時追蹤：每 550ms 偵測一次，rAF 以指數平滑驅動框線 */
 let target=null, shown=null, lastQuad=null, stableSince=0, countStart=0, autoMutedUntil=0, frameW=0, frameH=0, lastLive=false;
-function resetTracking(){ target=shown=lastQuad=null; stableSince=0; cancelAuto(); $('poly').setAttribute('points',''); $('marks').setAttribute('d',''); }
+function resetTracking(){ target=shown=lastQuad=null; missCount=0; stableSince=0; cancelAuto(); $('poly').setAttribute('points',''); $('marks').setAttribute('d',''); }
 function cancelAuto(){ countStart=0; $('count').style.display='none'; }
+let missCount=0, rearm=false; // rearm：剛拍完，等文件離開畫面再重新啟動自動拍攝
 function track(){
   if(current!=='scCapture'||document.hidden||$('busy').style.display==='flex') return;
-  const src=frameSource(), live=src===$('video');
+  const src=frameSource(), live=src!==$('sample');
   const w=src.videoWidth||src.width, h=src.videoHeight||src.height; if(!w) return;
-  if(w!==frameW||h!==frameH||live!==lastLive){ frameW=w; frameH=h; lastLive=live; shown=lastQuad=null; $('overlay').setAttribute('viewBox',`0 0 ${w} ${h}`); }
-  const r=detect(src), now=performance.now();
-  if(!r.ok){ target=lastQuad=null; stableSince=0; cancelAuto(); $('poly').setAttribute('points',''); $('marks').setAttribute('d',''); shown=null; setStatus(live?'尋找文件邊緣…':'範例預覽',false); return; }
-  const still=lastQuad && r.quad.every((p,i)=>dist(p,lastQuad[i])<Math.hypot(w,h)*.018);
-  lastQuad=r.quad; target=r.quad; if(!shown) shown=r.quad.map(p=>({...p}));
+  if(w!==frameW||h!==frameH||live!==lastLive){ frameW=w; frameH=h; lastLive=live; shown=target=null; $('overlay').setAttribute('viewBox',`0 0 ${w} ${h}`); }
+  const r=detect(src,target), now=performance.now(), diag=Math.hypot(w,h);
+  if(!r.ok){
+    if(target && ++missCount<=2) return;            // 偶爾一次沒抓到：沿用上一個框，不閃爍
+    target=shown=null; stableSince=0; missCount=0; rearm=false; cancelAuto();
+    $('poly').setAttribute('points',''); $('marks').setAttribute('d',''); setStatus(live?'尋找文件邊緣…':'範例預覽',false); return;
+  }
+  missCount=0;
+  let still=false;
+  if(!target){ target=r.quad.map(p=>({...p})); shown=r.quad.map(p=>({...p})); }
+  else{
+    const d=Math.max(...r.quad.map((p,i)=>dist(p,target[i])))/diag;
+    still=d<.035;                                    // 手持晃動容許 3.5% 對角線
+    const k=d<.035?.4:d<.12?.7:1;                    // 小晃動慢慢融合，大移動才跟上
+    target=target.map((t,i)=>({x:t.x+(r.quad[i].x-t.x)*k,y:t.y+(r.quad[i].y-t.y)*k}));
+  }
   if(still){ if(!stableSince) stableSince=now; } else { stableSince=0; cancelAuto(); }
   const locked=!!stableSince;
   if(locked && !$('status').classList.contains('lock')) vibrate();
   setStatus(locked?'已鎖定邊緣':'偵測中…',locked);
-  if(live && state.auto && locked && !countStart && now-stableSince>=1200 && now>autoMutedUntil){ countStart=now; $('count').style.display='flex'; }
+  if(live && state.auto && !rearm && locked && !countStart && now-stableSince>=1200 && now>autoMutedUntil){ countStart=now; $('count').style.display='flex'; }
 }
 function setStatus(t,lock){ $('status').textContent=t; $('status').classList.toggle('lock',lock); }
 function animate(){
@@ -744,7 +760,7 @@ async function process(src, auto){
 }
 function shoot(auto){
   return exclusive(async()=>{
-    cancelAuto(); const s=frameSource(), frame=fit(s,2600); vibrate();
+    cancelAuto(); rearm=true; const s=frameSource(), frame=fit(s,2600); vibrate();
     busy('分析影像中…'); await nextFrame(); await process(frame,auto);
   });
 }
@@ -1052,7 +1068,7 @@ function loadHistory(id){
 let installEvt=null;
 const actions={
   menu:()=>openSheet('shMenu'), closeSheet:closeSheets,
-  camera:btn=>lockBtn(btn,startCamera), closeHelp:()=>$('camHelp').style.display='none',
+  camera:btn=>{ camWanted=true; closeSheets(); return lockBtn(btn,startCamera); }, closeHelp:()=>$('camHelp').style.display='none',
   flip:async btn=>{ facing=facing==='environment'?'user':'environment'; if(stream) await lockBtn(btn,startCamera); else toast(facing==='user'?'啟用後使用前鏡頭':'啟用後使用後鏡頭'); },
   torch:async()=>{ const t=stream?.getVideoTracks()[0];
     if(!t) return toast('請先啟用相機');
@@ -1134,6 +1150,7 @@ function setupPWA(){
 }
 
 /* ===== 啟動 ===== */
+(()=>{ const b=$('autoBtn'); b.setAttribute('aria-pressed','true'); b.querySelector('span').textContent='自動：開'; b.style.color='var(--or)'; })();
 setupPWA(); setMode('document'); renderBench(); show('scCapture');
 setInterval(track,550); track(); requestAnimationFrame(animate);
 </script>
