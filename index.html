@@ -630,13 +630,14 @@ function show(id){
   current=id;
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
   closeSheets();
-  if(id!=='scCapture') stopCamera(); else resetTracking();
+  if(id!=='scCapture') stopCamera(); else { resetTracking(); if(camWanted&&!stream) startCamera(); }
   if(id==='scBench') renderBench();
   if(id==='scCrop') requestAnimationFrame(renderCrop);
 }
 const closeSheets=()=>document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));
 const openSheet=id=>{ closeSheets(); $(id).classList.add('on'); };
 
+let camWanted=true; // 預設開啟相機；被拒絕或使用者改用範例後暫停自動啟用
 let stream=null, facing='environment', torchOn=false, camToken=0;
 function stopCamera(){
   camToken++;
@@ -650,11 +651,11 @@ async function startCamera(){
     if(!navigator.mediaDevices?.getUserMedia) throw new Error('此環境不支援相機（需要 https）');
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}},audio:false});
     if(token!==camToken||current!=='scCapture'||document.hidden){ s.getTracks().forEach(t=>t.stop()); return; }
-    stream=s; const v=$('video'); v.srcObject=s; v.hidden=false; $('sample').hidden=true; await v.play().catch(()=>{});
+    camWanted=true; stream=s; const v=$('video'); v.srcObject=s; v.hidden=false; $('sample').hidden=true; await v.play().catch(()=>{});
     $('camBtn').hidden=true; $('camHelp').style.display='none'; resetTracking();
   }catch(e){
     const why={NotAllowedError:'相機權限被拒絕',NotFoundError:'找不到相機硬體',NotReadableError:'相機被其他程式占用'}[e.name]||e.message;
-    $('camErr').textContent=why; $('camHelp').style.display='block';
+    camWanted=false; $('camErr').textContent=why; $('camHelp').style.display='block';
   }
 }
 function frameSource(){ const v=$('video'); return stream&&v.videoWidth ? v : $('sample'); }
@@ -1061,17 +1062,17 @@ const actions={
   auto:btn=>{ state.auto=!state.auto; btn.setAttribute('aria-pressed',state.auto); btn.querySelector('span').textContent='自動：'+(state.auto?'開':'關'); btn.style.color=state.auto?'var(--or)':''; cancelAuto(); if(state.auto&&!stream) toast('啟用相機後，畫面穩定就會自動拍攝'); },
   cancelAuto:()=>{ cancelAuto(); autoMutedUntil=performance.now()+4000; },
   shoot:()=>shoot(false),
-  useSample:()=>{ show('scCapture'); stopCamera(); $('camHelp').style.display='none'; drawSample(); return shoot(false); },
+  useSample:()=>{ camWanted=false; show('scCapture'); stopCamera(); $('camHelp').style.display='none'; drawSample(); return shoot(false); },
   import:()=>{ $('file').value=''; $('file').click(); },
   history:()=>{ renderHistory(); openSheet('shHistory'); },
   bench:()=>show('scBench'), backCapture:()=>show('scCapture'),
   rotate:()=>exclusive(async()=>{ const d=state.draft; busy('旋轉中…'); await nextFrame(); d.rot=(d.rot+1)%4; d.base=rotate90(d.base,1); d.ocr=null; await refilter(d); showResult(); }),
   recrop:()=>{ crop=null; show('scCrop'); },
   discard:()=>{ const d=state.draft; if(d.editId){ removePage(d.editId); } state.draft=null; show(state.pages.length?'scBench':'scCapture'); toast('已刪除本頁'); },
-  addMore:()=>exclusive(async()=>{ busy('加入清單…'); const editing=!!state.draft.editId; await commit(state.draft); state.draft=null; show('scCapture'); toast(editing?'已更新頁面':`已加入第 ${state.pages.length} 頁`); if($('camBtn').querySelector('span').textContent==='恢復相機') startCamera(); }),
+  addMore:()=>exclusive(async()=>{ busy('加入清單…'); const editing=!!state.draft.editId; await commit(state.draft); state.draft=null; show('scCapture'); toast(editing?'已更新頁面':`已加入第 ${state.pages.length} 頁`); }),
   done:()=>exclusive(async()=>{ busy('加入清單…'); await commit(state.draft); state.draft=null; show('scBench'); }),
   cropBack:()=>{ const had=state.draft?.base; crop=null; show(had?'scResult':'scCapture'); },
-  retake:()=>{ crop=null; state.draft=null; show('scCapture'); startCamera(); },
+  retake:()=>{ crop=null; state.draft=null; show('scCapture'); },
   redetect:()=>{ const r=detect(crop.d.src); crop.q=r.quad.map(p=>({...p})); drawCrop(); toast(r.ok?'已重新偵測':'偵測信心不足，已放置預設框'); },
   cropRotate:()=>{ const d=crop.d, H=d.src.height; const q=crop.q.map(p=>({x:H-p.y,y:p.x})); d.src=rotate90(d.src,1); d.quad=d.quad.map(p=>({x:H-p.y,y:p.x})); d.quad.unshift(d.quad.pop()); q.unshift(q.pop()); crop.q=q; renderCrop(); },
   confirmCrop:()=>exclusive(async()=>{ const d=state.draft; d.quad=crop.q.map(p=>({...p})); d.warn=false; d.ocr=null; await rectify(d); crop=null; showResult(); }),
@@ -1117,7 +1118,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ closeSheets(); $('light').style.display='none'; }
   if(e.code==='Space'&&current==='scCapture'&&!e.target.closest('button,input,textarea,select')){ e.preventDefault(); shoot(false); }
 });
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopCamera(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopCamera(); else if(current==='scCapture'&&camWanted&&!working) startCamera(); });
 window.addEventListener('pagehide',stopCamera);
 window.addEventListener('resize',()=>{ if(current==='scCrop') renderCrop(); });
 window.addEventListener('beforeunload',e=>{ if(state.pages.length && !readHist().some(r=>r.id===state.sid)) e.preventDefault(); });
