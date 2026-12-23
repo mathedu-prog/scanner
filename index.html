@@ -43,12 +43,12 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
 .primary{background:var(--or);color:#fff;font-weight:600;padding:0 18px}
 .ghost{border:1px solid var(--line);padding:0 14px;background:#0f172acc}
 #camBtn{display:none!important}
+#miniPrev{position:absolute;top:12px;right:12px;width:104px;max-height:150px;object-fit:contain;border:2px solid var(--or);border-radius:8px;background:#000;pointer-events:none;z-index:5}
+#cropHint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:#fffc;pointer-events:none;text-shadow:0 1px 3px #000}
+.bar.sub{background:#0b1220;justify-content:space-around;padding-top:2px;padding-bottom:2px}
+.bar.sub .tool{flex-direction:row;font-size:13px;min-width:70px}
 #camHelp{display:none;position:absolute;left:14px;right:14px;bottom:14px;padding:14px;border-radius:16px;background:#0f172af2;border:1px solid var(--line);z-index:4}
 #camHelp div.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-#count{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:10px;z-index:3}
-#count svg{width:96px;height:96px;transform:rotate(-90deg)}
-#count circle{fill:none;stroke-width:6;stroke:#ffffff40}
-#count circle.p{stroke:var(--or);stroke-dasharray:264}
 .tabs{display:flex;justify-content:space-around;background:#000}
 .tabs button{flex:1;color:var(--mut);border-bottom:3px solid transparent;border-radius:0}
 .tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--or);font-weight:600}
@@ -61,9 +61,9 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
 .bump{animation:bump .4s}@keyframes bump{50%{transform:scale(1.18)}}
 .tool{flex:1;flex-direction:column;gap:2px;font-size:11px}
 #view{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain}
-#cropWrap{position:absolute;inset:26px;touch-action:none}
+#cropWrap{position:absolute;inset:6px;touch-action:none;overflow:hidden;border-radius:10px;background:#000}
 #cropCanvas,#cropSvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-#loupe{position:absolute;width:120px;height:120px;border-radius:50%;border:3px solid #fff;box-shadow:0 8px 24px #000c;display:none;z-index:6;pointer-events:none;background:#000}
+#loupe{position:absolute;width:150px;height:150px;border-radius:50%;border:3px solid #fff;box-shadow:0 8px 24px #000c;display:none;z-index:6;pointer-events:none;background:#000}
 #list{flex:1;overflow:auto;padding:12px;background:#0b1220}
 .pg{display:flex;gap:12px;background:#111a2e;border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;flex-wrap:wrap}
 .pg .th{width:96px;height:124px;padding:0;background:#000;overflow:hidden}
@@ -114,18 +114,10 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
     <div class="stage" id="finder">
       <canvas class="fit" id="sample"></canvas>
       <video class="fit" id="video" playsinline muted autoplay hidden></video>
-      <svg class="fit" id="overlay" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <polygon id="poly" fill="rgba(247,99,12,.12)" stroke="#F7630C" stroke-width="2" vector-effect="non-scaling-stroke"/>
-        <path id="marks" fill="none" stroke="#F7630C" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-      </svg>
       <div id="grid"></div><div id="guide"></div>
       <div class="center">
         <button class="primary" data-act="camera" id="camBtn"><svg class="ic"><use href="#i-camera"/></svg><span>啟用相機拍照</span></button>
         <span class="pill" id="ratioHint"></span>
-      </div>
-      <div id="count">
-        <svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="42"/><circle class="p" id="ring" cx="48" cy="48" r="42"/></svg>
-        <button class="ghost" data-act="cancelAuto">取消</button>
       </div>
       <div id="camHelp" role="alert">
         <b id="camErr">無法使用相機</b>
@@ -147,7 +139,6 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
     <div class="shootrow">
       <span style="display:flex;gap:4px">
         <button data-act="import" aria-label="匯入圖片" class="tool"><svg class="ic"><use href="#i-image"/></svg>匯入</button>
-        <button data-act="auto" class="tool" id="autoBtn" aria-pressed="false"><svg class="ic"><use href="#i-timer"/></svg><span>自動：關</span></button>
       </span>
       <button id="shutter" data-act="shoot" aria-label="快門"><span></span></button>
       <button id="stack" data-act="bench" aria-label="多頁清單"><svg class="ic"><use href="#i-layers"/></svg><span id="badge"></span></button>
@@ -176,19 +167,28 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
     <div class="bar bot"><button class="primary" data-act="addMore" style="width:100%"><svg class="ic"><use href="#i-plus"/></svg>加入並繼續拍攝</button></div>
   </section>
 
-  <!-- 三、手動微調 -->
+  <!-- 三、手動調框（拍照後的主要步驟） -->
   <section class="screen" id="scCrop">
     <div class="bar top">
       <button data-act="cropBack" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
-      <span class="title">手動微調</span>
+      <span class="title">調整四角</span>
       <span class="pill" id="cropRatio"></span>
     </div>
-    <div class="stage"><div id="cropWrap"><canvas id="cropCanvas"></canvas><svg id="cropSvg"></svg></div><canvas id="loupe" width="240" height="240"></canvas></div>
-    <div class="bar bot">
+    <div class="stage" id="cropStage">
+      <div id="cropWrap"><canvas id="cropCanvas"></canvas><svg id="cropSvg"></svg></div>
+      <canvas id="miniPrev" aria-label="拉正後預覽"></canvas>
+      <canvas id="loupe" width="300" height="300"></canvas>
+      <div id="cropHint">拖曳四角或邊中點；雙指縮放、拖動畫面</div>
+    </div>
+    <div class="bar sub">
+      <button class="tool" data-act="cropAll"><svg class="ic"><use href="#i-crop"/></svg>全選</button>
       <button class="tool" data-act="redetect"><svg class="ic"><use href="#i-scan"/></svg>重新偵測</button>
-      <button class="tool" data-act="cropRotate"><svg class="ic"><use href="#i-rotate"/></svg>旋轉 90°</button>
-      <button class="tool" data-act="retake"><svg class="ic"><use href="#i-camera"/></svg>重拍</button>
-      <button class="primary" data-act="confirmCrop"><svg class="ic"><use href="#i-check"/></svg>確認拉正</button>
+      <button class="tool" data-act="snapToggle" id="snapBtn" aria-pressed="true" style="color:var(--or)"><svg class="ic"><use href="#i-magnet"/></svg><span>吸附：開</span></button>
+      <button class="tool" data-act="cropRotate"><svg class="ic"><use href="#i-rotate"/></svg>旋轉</button>
+    </div>
+    <div class="bar bot">
+      <button class="tool ghost" data-act="retake" style="flex-direction:row"><svg class="ic"><use href="#i-camera"/></svg>重拍</button>
+      <button class="primary" data-act="confirmCrop" style="flex:1;margin-left:10px"><svg class="ic"><use href="#i-check"/></svg>確認拉正</button>
     </div>
   </section>
 
@@ -288,6 +288,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,label:focus-vis
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 4v5h7M8 20v-6h8v6"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-magnet" viewBox="0 0 24 24"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol>
@@ -304,7 +305,7 @@ const MODES = {
   photo:     {name:'相片', ratio:0,     label:'自由比例'}
 };
 const OCR_FAIL = '（OCR 未完成，文字可於此編輯）';
-const state = { mode:'document', pages:[], draft:null, sid:'s'+Date.now(), auto:true, editingLight:null };
+const state = { mode:'document', pages:[], draft:null, sid:'s'+Date.now(), editingLight:null };
 
 const nextFrame = () => new Promise(r => { let done=false; const f=()=>{ if(!done){done=true;r();} }; requestAnimationFrame(f); setTimeout(f,60); });
 const makeCanvas = (w,h) => { const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; };
@@ -634,7 +635,7 @@ function show(id){
   current=id;
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
   closeSheets();
-  if(id!=='scCapture') stopCamera(); else { resetTracking(); if(camWanted&&!stream) startCamera(); }
+  if(id!=='scCapture') stopCamera(); else if(camWanted&&!stream) startCamera();
   if(id==='scBench') renderBench();
   if(id==='scCrop') requestAnimationFrame(renderCrop);
 }
@@ -647,7 +648,7 @@ function stopCamera(){
   camToken++;
   if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; $('camBtn').querySelector('span').textContent='恢復相機'; }
   torchOn=false; $('video').srcObject=null; $('video').hidden=true; $('sample').hidden=false; $('camBtn').hidden=false;
-  cancelAuto();
+  setStatus('範例預覽',false);
 }
 async function startCamera(){
   stopCamera(); const token=camToken;
@@ -656,7 +657,7 @@ async function startCamera(){
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}},audio:false});
     if(token!==camToken||current!=='scCapture'||document.hidden){ s.getTracks().forEach(t=>t.stop()); return; }
     camWanted=true; stream=s; const v=$('video'); v.srcObject=s; v.hidden=false; $('sample').hidden=true; await v.play().catch(()=>{});
-    $('camBtn').hidden=true; $('camHelp').style.display='none'; resetTracking();
+    $('camBtn').hidden=true; $('camHelp').style.display='none'; setStatus('對準文件，按快門',true);
   }catch(e){
     const why={NotAllowedError:'相機權限被拒絕',NotFoundError:'找不到相機硬體',NotReadableError:'相機被其他程式占用'}[e.name]||e.message;
     camWanted=false; $('camErr').textContent=why; $('camHelp').style.display='block';
@@ -670,7 +671,7 @@ function setMode(m){
   state.mode=m;
   document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-selected',b.dataset.mode===m));
   $('ratioHint').textContent='建議比例 '+MODES[m].label;
-  drawSample(); resetTracking(); layoutGuide();
+  drawSample(); layoutGuide();
 }
 function layoutGuide(){ // 參考框與格線開關連動
   const g=$('guide'), on=$('grid').style.display==='block'&&MODES[state.mode].ratio;
@@ -678,54 +679,7 @@ function layoutGuide(){ // 參考框與格線開關連動
   if(on) g.style.aspectRatio=MODES[state.mode].ratio;
 }
 
-/* 即時追蹤：每 550ms 偵測一次，rAF 以指數平滑驅動框線 */
-let target=null, shown=null, lastQuad=null, stableSince=0, countStart=0, autoMutedUntil=0, frameW=0, frameH=0, lastLive=false;
-function resetTracking(){ target=shown=lastQuad=null; missCount=0; stableSince=0; cancelAuto(); $('poly').setAttribute('points',''); $('marks').setAttribute('d',''); }
-function cancelAuto(){ countStart=0; $('count').style.display='none'; }
-let missCount=0, rearm=false; // rearm：剛拍完，等文件離開畫面再重新啟動自動拍攝
-function track(){
-  if(current!=='scCapture'||document.hidden||$('busy').style.display==='flex') return;
-  const src=frameSource(), live=src!==$('sample');
-  const w=src.videoWidth||src.width, h=src.videoHeight||src.height; if(!w) return;
-  if(w!==frameW||h!==frameH||live!==lastLive){ frameW=w; frameH=h; lastLive=live; shown=target=null; $('overlay').setAttribute('viewBox',`0 0 ${w} ${h}`); }
-  const r=detect(src,target), now=performance.now(), diag=Math.hypot(w,h);
-  if(!r.ok){
-    if(target && ++missCount<=2) return;            // 偶爾一次沒抓到：沿用上一個框，不閃爍
-    target=shown=null; stableSince=0; missCount=0; rearm=false; cancelAuto();
-    $('poly').setAttribute('points',''); $('marks').setAttribute('d',''); setStatus(live?'尋找文件邊緣…':'範例預覽',false); return;
-  }
-  missCount=0;
-  let still=false;
-  if(!target){ target=r.quad.map(p=>({...p})); shown=r.quad.map(p=>({...p})); }
-  else{
-    const d=Math.max(...r.quad.map((p,i)=>dist(p,target[i])))/diag;
-    still=d<.035;                                    // 手持晃動容許 3.5% 對角線
-    const k=d<.035?.4:d<.12?.7:1;                    // 小晃動慢慢融合，大移動才跟上
-    target=target.map((t,i)=>({x:t.x+(r.quad[i].x-t.x)*k,y:t.y+(r.quad[i].y-t.y)*k}));
-  }
-  if(still){ if(!stableSince) stableSince=now; } else { stableSince=0; cancelAuto(); }
-  const locked=!!stableSince;
-  if(locked && !$('status').classList.contains('lock')) vibrate();
-  setStatus(locked?'已鎖定邊緣':'偵測中…',locked);
-  if(live && state.auto && !rearm && locked && !countStart && now-stableSince>=1200 && now>autoMutedUntil){ countStart=now; $('count').style.display='flex'; }
-}
-function setStatus(t,lock){ $('status').textContent=t; $('status').classList.toggle('lock',lock); }
-function animate(){
-  if(current==='scCapture' && target && shown){
-    shown.forEach((p,i)=>{ p.x+=(target[i].x-p.x)*.18; p.y+=(target[i].y-p.y)*.18; });
-    $('poly').setAttribute('points',shown.map(p=>p.x+','+p.y).join(' '));
-    $('marks').setAttribute('d',shown.map((p,i)=>{
-      const a=shown[(i+1)%4], b=shown[(i+3)%4], L=q=>`${p.x+(q.x-p.x)*.12},${p.y+(q.y-p.y)*.12}`;
-      return `M${L(a)}L${p.x},${p.y}L${L(b)}`;
-    }).join(''));
-  }
-  if(countStart){
-    const t=(performance.now()-countStart)/1500;
-    $('ring').style.strokeDashoffset=264*Math.min(1,t);
-    if(t>=1){ cancelAuto(); autoMutedUntil=performance.now()+4000; shoot(true); }
-  }
-  requestAnimationFrame(animate);
-}
+function setStatus(t,lock){ $('status').textContent=t; $('status').classList.toggle('lock',!!lock); }
 
 /* ===== 模組 6：拍攝、匯入、拉正管線 ===== */
 let working=false;
@@ -750,18 +704,31 @@ function showResult(){
   document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-selected',b.dataset.filter===d.filter));
   show('scResult');
 }
-async function process(src, auto){
+/* 拍照或匯入單張後：先偵測一組起始框，直接進「調整四角」頁，由使用者確認後才拉正 */
+async function process(src){
   const r=detect(src);
-  if(!r.ok){
-    state.draft={src, quad:r.quad, mode:state.mode, filter:'enhance', rot:0, editId:null, ocr:null, base:null};
-    show('scCrop'); toast('未偵測到邊緣，請微調四角',3500); return;
-  }
-  state.draft=await newDraft(src,r.quad); showResult();
+  state.draft={src, quad:r.quad, mode:state.mode, filter:'enhance', rot:0, editId:null, ocr:null, base:null, warn:false};
+  crop=null; show('scCrop');
+  toast(r.ok?'已預填偵測到的邊框，請確認或微調四角':'未偵測到邊緣，請拖曳四角對準文件',3500);
 }
-function shoot(auto){
+/* 取得照片：支援時用 ImageCapture.takePhoto 取手機完整解析度（約 8MP），否則退回截取影片畫面 */
+async function grabFrame(){
+  const v=$('video');
+  if(stream && v.videoWidth && 'ImageCapture' in window){
+    try{
+      const ic=new ImageCapture(stream.getVideoTracks()[0]);
+      let opt; try{ const c=await ic.getPhotoCapabilities(); if(c.imageWidth&&c.imageHeight){
+        const w=Math.min(c.imageWidth.max,3264); opt={imageWidth:w,imageHeight:Math.round(w*c.imageHeight.max/c.imageWidth.max)}; } }catch{}
+      const blob=await withTimeout(ic.takePhoto(opt),7000,'拍照逾時');
+      return await loadImage(blob);
+    }catch(e){ console.warn('takePhoto 失敗，改截取畫面',e); }
+  }
+  return fit(frameSource(),2600);
+}
+function shoot(){
   return exclusive(async()=>{
-    cancelAuto(); rearm=true; const s=frameSource(), frame=fit(s,2600); vibrate();
-    busy('分析影像中…'); await nextFrame(); await process(frame,auto);
+    vibrate(); busy('拍照中…'); const frame=await grabFrame();
+    busy('分析影像中…'); await nextFrame(); await process(frame);
   });
 }
 async function loadImage(file){
@@ -776,7 +743,7 @@ function importFiles(list){
   const files=[...list].filter(f=>f.type.startsWith('image/')); if(!files.length){ toast('請選擇圖片檔'); return; }
   return exclusive(async()=>{
     closeSheets(); stopCamera();
-    if(files.length===1){ busy('讀取圖片…'); await process(await loadImage(files[0]),false); return; }
+    if(files.length===1){ busy('讀取圖片…'); await process(await loadImage(files[0])); return; }
     let failed=0, warned=0;
     for(let i=0;i<files.length;i++){
       try{
@@ -843,51 +810,147 @@ function editPage(id){
   });
 }
 
-/* ===== 模組 8：手動微調與放大鏡 ===== */
-let crop=null; // {q, k(顯示倍率), ox, oy}
+/* ===== 模組 8：手動調框（縮放平移、放大鏡、邊緣吸附、拉正小預覽） ===== */
+let crop=null; // {q, d, W, H, k0, zoom, tx, ty}
+let snapOn=true;
+const cK=()=>crop.k0*crop.zoom;
+function fitView(){ const d=crop.d; crop.k0=Math.min(crop.W/d.src.width,crop.H/d.src.height); crop.zoom=1; crop.tx=(crop.W-d.src.width*crop.k0)/2; crop.ty=(crop.H-d.src.height*crop.k0)/2; }
+function clampView(){ // 縮放後仍保留一部分影像在畫面內
+  const k=cK(), w=crop.d.src.width*k, h=crop.d.src.height*k, m=60;
+  crop.tx=w<=crop.W?(crop.W-w)/2:Math.min(m,Math.max(crop.W-w-m,crop.tx));
+  crop.ty=h<=crop.H?(crop.H-h)/2:Math.min(m,Math.max(crop.H-h-m,crop.ty));
+}
 function renderCrop(){
   const d=state.draft; if(!d) return;
-  const wrap=$('cropWrap'), W=wrap.clientWidth, H=wrap.clientHeight, k=Math.min(W/d.src.width,H/d.src.height);
-  crop={q:(crop&&crop.d===d)?crop.q:d.quad.map(p=>({...p})), d, k, ox:(W-d.src.width*k)/2, oy:(H-d.src.height*k)/2};
-  const c=$('cropCanvas'), r=window.devicePixelRatio||1; c.width=W*r; c.height=H*r;
-  const x=ctx2d(c); x.scale(r,r); x.drawImage(d.src,crop.ox,crop.oy,d.src.width*k,d.src.height*k);
-  drawCrop();
+  const wrap=$('cropWrap'), W=wrap.clientWidth, H=wrap.clientHeight; if(!W||!H) return;
+  const keep=crop&&crop.d===d;
+  crop={q:keep?crop.q:d.quad.map(p=>({...p})), d, W, H, k0:1, zoom:1, tx:0, ty:0};
+  fitView(); drawCanvas(); drawCrop();
 }
+function drawCanvas(){
+  const c=$('cropCanvas'), r=window.devicePixelRatio||1;
+  if(c.width!==Math.round(crop.W*r)||c.height!==Math.round(crop.H*r)){ c.width=Math.round(crop.W*r); c.height=Math.round(crop.H*r); }
+  const x=ctx2d(c), k=cK(); x.setTransform(r,0,0,r,0,0); x.fillStyle='#000'; x.fillRect(0,0,crop.W,crop.H);
+  x.imageSmoothingQuality='high'; x.drawImage(crop.d.src,crop.tx,crop.ty,crop.d.src.width*k,crop.d.src.height*k);
+}
+const toScreen=p=>({x:crop.tx+p.x*cK(), y:crop.ty+p.y*cK()});
 function drawCrop(){
-  const P=crop.q.map(p=>({x:crop.ox+p.x*crop.k, y:crop.oy+p.y*crop.k}));
+  const P=crop.q.map(toScreen);
   let h=`<polygon points="${P.map(p=>p.x+','+p.y).join(' ')}" fill="rgba(247,99,12,.14)" stroke="#F7630C" stroke-width="2"/>`;
   for(let i=0;i<4;i++){ const a=P[i],b=P[(i+1)%4], m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-    h+=`<circle cx="${m.x}" cy="${m.y}" r="7" fill="#fff" stroke="#F7630C" stroke-width="2"/><circle data-e="${i}" cx="${m.x}" cy="${m.y}" r="22" fill="transparent" style="cursor:move"/>`; }
-  P.forEach((p,i)=>h+=`<circle cx="${p.x}" cy="${p.y}" r="11" fill="#F7630C55" stroke="#fff" stroke-width="2"/><circle data-c="${i}" cx="${p.x}" cy="${p.y}" r="24" fill="transparent" style="cursor:move"/>`);
+    h+=`<circle cx="${m.x}" cy="${m.y}" r="8" fill="#fff" stroke="#F7630C" stroke-width="2"/><circle data-e="${i}" cx="${m.x}" cy="${m.y}" r="24" fill="transparent" style="cursor:move"/>`; }
+  P.forEach((p,i)=>h+=`<circle cx="${p.x}" cy="${p.y}" r="12" fill="#F7630C66" stroke="#fff" stroke-width="2"/><circle data-c="${i}" cx="${p.x}" cy="${p.y}" r="30" fill="transparent" style="cursor:move"/>`);
   $('cropSvg').innerHTML=h;
   const w=(dist(crop.q[0],crop.q[1])+dist(crop.q[3],crop.q[2]))/2, ht=(dist(crop.q[0],crop.q[3])+dist(crop.q[1],crop.q[2]))/2;
-  $('cropRatio').textContent=`目前 ${(w/ht).toFixed(2)}：1　建議 ${MODES[crop.d.mode].label}`;
+  $('cropRatio').textContent=`${(w/ht).toFixed(2)}：1　建議 ${MODES[crop.d.mode].label}`;
+  scheduleMini();
 }
-let drag=null;
-$('cropSvg').addEventListener('pointerdown',e=>{
-  const c=e.target.dataset.c, ed=e.target.dataset.e; if(c===undefined&&ed===undefined) return;
-  e.preventDefault(); $('cropSvg').setPointerCapture(e.pointerId);
-  drag={idx:c!==undefined?[+c]:[+ed,(+ed+1)%4], corner:c!==undefined, x:e.clientX, y:e.clientY, start:crop.q.map(p=>({...p}))};
-  if(drag.corner) loupe(+c);
+
+/* 拉正小預覽：用縮小影像做同步透視運算，隨調整即時更新（拖角點時隱藏） */
+let miniQueued=false;
+function scheduleMini(){ if(miniQueued) return; miniQueued=true; requestAnimationFrame(()=>{ miniQueued=false; if(crop) updateMini(); }); }
+function updateMini(){
+  const d=crop.d, out=$('miniPrev'); if(drag&&drag.corner){ out.style.display='none'; return; }
+  if(!d.small){ d.small=fit(d.src,360); d.smallData=ctx2d(d.small).getImageData(0,0,d.small.width,d.small.height); }
+  const ks=d.small.width/d.src.width, q=crop.q.map(p=>({x:p.x*ks,y:p.y*ks}));
+  let W=(dist(q[0],q[1])+dist(q[3],q[2]))/2, H=(dist(q[0],q[3])+dist(q[1],q[2]))/2; const m=Math.max(W,H); if(m<8) return;
+  W=Math.max(8,Math.round(W*120/m)); H=Math.max(8,Math.round(H*120/m));
+  let M; try{ M=homography([{x:0,y:0},{x:W,y:0},{x:W,y:H},{x:0,y:H}],q); }catch{ return; }
+  out.width=W; out.height=H; const o=ctx2d(out), img=o.createImageData(W,H), D=img.data, sw=d.small.width, sh=d.small.height, S=d.smallData.data;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const px=x+.5, py=y+.5, z=M[6]*px+M[7]*py+1; let u=(M[0]*px+M[1]*py+M[2])/z-.5, v=(M[3]*px+M[4]*py+M[5])/z-.5;
+    u=u<0?0:u>sw-1?sw-1:u; v=v<0?0:v>sh-1?sh-1:v;
+    const x0=u|0,y0=v|0,x1=Math.min(sw-1,x0+1),y1=Math.min(sh-1,y0+1),fx=u-x0,fy=v-y0,o4=(y*W+x)*4;
+    for(let n=0;n<3;n++){ const t=S[(y0*sw+x0)*4+n]+(S[(y0*sw+x1)*4+n]-S[(y0*sw+x0)*4+n])*fx, l=S[(y1*sw+x0)*4+n]+(S[(y1*sw+x1)*4+n]-S[(y1*sw+x0)*4+n])*fx; D[o4+n]=t+(l-t)*fy; }
+    D[o4+3]=255;
+  }
+  o.putImageData(img,0,0); out.style.display='block';
+}
+
+/* 邊緣吸附：在 640px 縮圖上算 Sobel 邊緣，放開手指後把角點或邊線貼到附近最明顯的邊 */
+function edgeModel(d){
+  if(d.edges) return d.edges;
+  const c=fit(d.src,640), w=c.width, h=c.height, px=ctx2d(c).getImageData(0,0,w,h).data, g=new Float32Array(w*h), b=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++) g[i]=.299*px[i*4]+.587*px[i*4+1]+.114*px[i*4+2];
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){ const i=y*w+x; b[i]=(g[i-w-1]+2*g[i-w]+g[i-w+1]+2*g[i-1]+4*g[i]+2*g[i+1]+g[i+w-1]+2*g[i+w]+g[i+w+1])/16; }
+  const mag=new Float32Array(w*h), gx=new Float32Array(w*h), gy=new Float32Array(w*h);
+  for(let y=2;y<h-2;y++) for(let x=2;x<w-2;x++){ const i=y*w+x,
+    sx=(b[i-w+1]+2*b[i+1]+b[i+w+1])-(b[i-w-1]+2*b[i-1]+b[i+w-1]), sy=(b[i+w-1]+2*b[i+w]+b[i+w+1])-(b[i-w-1]+2*b[i-w]+b[i-w+1]);
+    gx[i]=sx; gy[i]=sy; mag[i]=Math.hypot(sx,sy); }
+  const sorted=Float32Array.from(mag).sort();
+  return d.edges={w,h,k:w/d.src.width,mag,gx,gy,T:Math.max(30,sorted[Math.floor(sorted.length*.8)])};
+}
+function sideScore(E,ax,ay,bx,by){ // 線段 (a→b) 被同向強邊覆蓋的比例
+  const len=Math.hypot(bx-ax,by-ay); if(len<4) return 0;
+  const nx=-(by-ay)/len, ny=(bx-ax)/len, n=Math.max(4,Math.round(len/2)); let hits=0;
+  for(let t=0;t<n;t++){ const x=ax+(bx-ax)*(t+.5)/n, y=ay+(by-ay)*(t+.5)/n;
+    for(let k=-2;k<=2;k++){ const px=Math.round(x+nx*k), py=Math.round(y+ny*k); if(px<2||py<2||px>=E.w-2||py>=E.h-2) continue;
+      const i=py*E.w+px; if(E.mag[i]>E.T && Math.abs(E.gx[i]*nx+E.gy[i]*ny)/E.mag[i]>.6){ hits++; break; } } }
+  return hits/n;
+}
+function snapCorner(i){
+  const E=edgeModel(crop.d), kk=E.k, q=crop.q, pt=q[i], pv=q[(i+3)%4], nx=q[(i+1)%4];
+  const px=pt.x*kk, py=pt.y*kk, R=Math.max(6,Math.round(Math.max(E.w,E.h)*.04));
+  const sc=(x,y)=>sideScore(E,pv.x*kk,pv.y*kk,x,y)+sideScore(E,x,y,nx.x*kk,nx.y*kk);
+  const cur=sc(px,py); let best=cur,bx=px,by=py;
+  for(let dy=-R;dy<=R;dy+=2) for(let dx=-R;dx<=R;dx+=2){
+    if(dx*dx+dy*dy>R*R) continue; const x=px+dx, y=py+dy; if(x<0||y<0||x>E.w||y>E.h) continue;
+    const s2=sc(x,y)-.004*Math.hypot(dx,dy); if(s2>best){ best=s2; bx=x; by=y; } }
+  if(best>cur+.12){ const nq=q.map(p=>({...p})); nq[i]={x:bx/kk,y:by/kk}; if(isConvex(nq)) crop.q=nq; }
+}
+function snapSide(i){
+  const E=edgeModel(crop.d), kk=E.k, q=crop.q, a=q[i], b=q[(i+1)%4], len=Math.hypot(b.x-a.x,b.y-a.y); if(len<4) return;
+  const nx=-(b.y-a.y)/len, ny=(b.x-a.x)/len, R=Math.max(6,Math.round(Math.max(E.w,E.h)*.04));
+  const sc=t=>sideScore(E,(a.x+nx*t/kk)*kk,(a.y+ny*t/kk)*kk,(b.x+nx*t/kk)*kk,(b.y+ny*t/kk)*kk);
+  const cur=sc(0); let best=cur,bt=0;
+  for(let t=-R;t<=R;t++){ const s2=sc(t)-.004*Math.abs(t); if(s2>best){ best=s2; bt=t; } }
+  if(best>cur+.1){ const nq=q.map(p=>({...p})), W=crop.d.src.width, H=crop.d.src.height, ok=v=>v.x>=0&&v.y>=0&&v.x<=W&&v.y<=H;
+    nq[i]={x:a.x+nx*bt/kk,y:a.y+ny*bt/kk}; nq[(i+1)%4]={x:b.x+nx*bt/kk,y:b.y+ny*bt/kk};
+    if(ok(nq[i])&&ok(nq[(i+1)%4])&&isConvex(nq)) crop.q=nq; }
+}
+
+/* 手勢：單指拖角點／邊中點；雙指縮放平移；放大後單指拖空白處也能平移；滾輪縮放 */
+const cropEl=$('cropSvg'), ptrs=new Map(); let drag=null, pinch=null, pan=null;
+const localPt=e=>{ const r=cropEl.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
+function zoomAt(z,mid,ip){ crop.zoom=Math.min(10,Math.max(1,z)); const k=cK(); crop.tx=mid.x-ip.x*k; crop.ty=mid.y-ip.y*k; clampView(); drawCanvas(); drawCrop(); }
+cropEl.addEventListener('pointerdown',e=>{
+  if(!crop) return; e.preventDefault(); cropEl.setPointerCapture(e.pointerId); const p=localPt(e); ptrs.set(e.pointerId,p);
+  if(ptrs.size===2){ drag=null; pan=null; hideLoupe(); const [a,b]=[...ptrs.values()], mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2}, k=cK();
+    pinch={d0:Math.hypot(a.x-b.x,a.y-b.y)||1,z0:crop.zoom,ip:{x:(mid.x-crop.tx)/k,y:(mid.y-crop.ty)/k}}; return; }
+  const c=e.target.dataset.c, ed=e.target.dataset.e;
+  if(c!==undefined||ed!==undefined){
+    drag={idx:c!==undefined?[+c]:[+ed,(+ed+1)%4], corner:c!==undefined, side:c===undefined?+ed:-1, x:p.x, y:p.y, start:crop.q.map(q=>({...q}))};
+    if(drag.corner){ $('miniPrev').style.display='none'; showLoupe(+c); }
+  } else if(crop.zoom>1.01){ pan={x:p.x,y:p.y,tx:crop.tx,ty:crop.ty}; }
 });
-$('cropSvg').addEventListener('pointermove',e=>{
-  if(!drag) return;
-  let dx=(e.clientX-drag.x)/crop.k, dy=(e.clientY-drag.y)/crop.k;
-  const W=crop.d.src.width, H=crop.d.src.height;
-  drag.idx.forEach(i=>{ const p=drag.start[i]; dx=Math.min(W-p.x,Math.max(-p.x,dx)); dy=Math.min(H-p.y,Math.max(-p.y,dy)); });
-  const q=drag.start.map(p=>({...p})); drag.idx.forEach(i=>{ q[i].x+=dx; q[i].y+=dy; });
-  if(!isConvex(q)) return;
-  crop.q=q; drawCrop(); if(drag.corner) loupe(drag.idx[0]);
+cropEl.addEventListener('pointermove',e=>{
+  if(!crop||!ptrs.has(e.pointerId)) return; const p=localPt(e); ptrs.set(e.pointerId,p);
+  if(pinch&&ptrs.size>=2){ const [a,b]=[...ptrs.values()], mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    zoomAt(pinch.z0*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d0,mid,pinch.ip); return; }
+  if(drag){ const k=cK(); let dx=(p.x-drag.x)/k, dy=(p.y-drag.y)/k; const W=crop.d.src.width, H=crop.d.src.height;
+    drag.idx.forEach(i=>{ const s0=drag.start[i]; dx=Math.min(W-s0.x,Math.max(-s0.x,dx)); dy=Math.min(H-s0.y,Math.max(-s0.y,dy)); });
+    const q=drag.start.map(s0=>({...s0})); drag.idx.forEach(i=>{ q[i].x+=dx; q[i].y+=dy; });
+    if(!isConvex(q)) return; crop.q=q; drawCrop(); if(drag.corner) showLoupe(drag.idx[0]); return; }
+  if(pan){ crop.tx=pan.tx+(p.x-pan.x); crop.ty=pan.ty+(p.y-pan.y); clampView(); drawCanvas(); drawCrop(); }
 });
-['pointerup','pointercancel'].forEach(t=>$('cropSvg').addEventListener(t,()=>{ drag=null; $('loupe').style.display='none'; }));
-function loupe(i){
-  const L=$('loupe'), x=ctx2d(L), p=crop.q[i], src=crop.d.src, span=240/(crop.k*3*2);
-  x.fillStyle='#000'; x.fillRect(0,0,240,240);
-  x.drawImage(src, p.x-span/2, p.y-span/2, span, span, 0,0,240,240);
-  x.strokeStyle='#F7630C'; x.lineWidth=3; x.beginPath(); x.moveTo(120,70); x.lineTo(120,170); x.moveTo(70,120); x.lineTo(170,120); x.stroke();
-  const stage=$('cropWrap').parentElement, sx=26+crop.ox+p.x*crop.k, sy=26+crop.oy+p.y*crop.k;
-  let left=sx-60, top=sy-165; if(top<4) top=sy+55;
-  L.style.left=Math.min(stage.clientWidth-124,Math.max(4,left))+'px'; L.style.top=top+'px'; L.style.display='block';
+function endPtr(e){
+  ptrs.delete(e.pointerId); if(ptrs.size<2) pinch=null;
+  if(drag&&ptrs.size===0){ const d=drag; drag=null; hideLoupe();
+    if(snapOn){ if(d.corner) snapCorner(d.idx[0]); else snapSide(d.side); } }
+  if(ptrs.size===0) pan=null; if(crop) drawCrop();
+}
+['pointerup','pointercancel'].forEach(t=>cropEl.addEventListener(t,endPtr));
+cropEl.addEventListener('wheel',e=>{ if(!crop) return; e.preventDefault(); const p=localPt(e), k=cK();
+  zoomAt(crop.zoom*(e.deltaY<0?1.2:1/1.2),p,{x:(p.x-crop.tx)/k,y:(p.y-crop.ty)/k}); },{passive:false});
+function hideLoupe(){ $('loupe').style.display='none'; }
+function showLoupe(i){
+  const L=$('loupe'), x=ctx2d(L), p=crop.q[i], src=crop.d.src, span=150/(cK()*3);
+  x.fillStyle='#000'; x.fillRect(0,0,300,300); x.drawImage(src,p.x-span/2,p.y-span/2,span,span,0,0,300,300);
+  x.strokeStyle='#F7630C'; x.lineWidth=3; x.beginPath(); x.moveTo(150,110); x.lineTo(150,190); x.moveTo(110,150); x.lineTo(190,150); x.stroke();
+  const st=$('cropStage'), s=toScreen(p), sx=s.x+6, sy=s.y+6, SW=st.clientWidth, SH=st.clientHeight;
+  const left=sx<SW/2?SW-158:8; let top=8;                      // 固定在上方、放在手指的另一側
+  if(Math.abs(sx-(left+75))<110&&sy<190) top=SH-158;           // 角點就在放大鏡下方時改放底部
+  L.style.left=left+'px'; L.style.top=top+'px'; L.style.display='block';
 }
 
 /* ===== 模組 9：函式庫動態載入與 OCR ===== */
@@ -1075,10 +1138,8 @@ const actions={
     if(!t.getCapabilities?.().torch) return toast('此裝置或瀏覽器不支援補光燈');
     try{ await t.applyConstraints({advanced:[{torch:!torchOn}]}); torchOn=!torchOn; }catch{ toast('無法切換補光燈'); } },
   grid:btn=>{ const on=$('grid').style.display!=='block'; $('grid').style.display=on?'block':'none'; btn.setAttribute('aria-pressed',on); layoutGuide(); },
-  auto:btn=>{ state.auto=!state.auto; btn.setAttribute('aria-pressed',state.auto); btn.querySelector('span').textContent='自動：'+(state.auto?'開':'關'); btn.style.color=state.auto?'var(--or)':''; cancelAuto(); if(state.auto&&!stream) toast('啟用相機後，畫面穩定就會自動拍攝'); },
-  cancelAuto:()=>{ cancelAuto(); autoMutedUntil=performance.now()+4000; },
-  shoot:()=>shoot(false),
-  useSample:()=>{ camWanted=false; show('scCapture'); stopCamera(); $('camHelp').style.display='none'; drawSample(); return shoot(false); },
+  shoot:()=>shoot(),
+  useSample:()=>{ camWanted=false; show('scCapture'); stopCamera(); $('camHelp').style.display='none'; drawSample(); return shoot(); },
   import:()=>{ $('file').value=''; $('file').click(); },
   history:()=>{ renderHistory(); openSheet('shHistory'); },
   bench:()=>show('scBench'), backCapture:()=>show('scCapture'),
@@ -1090,7 +1151,9 @@ const actions={
   cropBack:()=>{ const had=state.draft?.base; crop=null; show(had?'scResult':'scCapture'); },
   retake:()=>{ crop=null; state.draft=null; show('scCapture'); },
   redetect:()=>{ const r=detect(crop.d.src); crop.q=r.quad.map(p=>({...p})); drawCrop(); toast(r.ok?'已重新偵測':'偵測信心不足，已放置預設框'); },
-  cropRotate:()=>{ const d=crop.d, H=d.src.height; const q=crop.q.map(p=>({x:H-p.y,y:p.x})); d.src=rotate90(d.src,1); d.quad=d.quad.map(p=>({x:H-p.y,y:p.x})); d.quad.unshift(d.quad.pop()); q.unshift(q.pop()); crop.q=q; renderCrop(); },
+  cropAll:()=>{ crop.q=fullQuad(crop.d.src.width,crop.d.src.height); drawCrop(); toast('四角已貼齊照片邊緣'); },
+  snapToggle:btn=>{ snapOn=!snapOn; btn.setAttribute('aria-pressed',snapOn); btn.querySelector('span').textContent='吸附：'+(snapOn?'開':'關'); btn.style.color=snapOn?'var(--or)':''; },
+  cropRotate:()=>{ const d=crop.d, H=d.src.height; const q=crop.q.map(p=>({x:H-p.y,y:p.x})); d.src=rotate90(d.src,1); d.edges=d.small=d.smallData=null; d.quad=d.quad.map(p=>({x:H-p.y,y:p.x})); d.quad.unshift(d.quad.pop()); q.unshift(q.pop()); crop.q=q; renderCrop(); },
   confirmCrop:()=>exclusive(async()=>{ const d=state.draft; d.quad=crop.q.map(p=>({...p})); d.warn=false; d.ocr=null; await rectify(d); crop=null; showResult(); }),
   up:(b)=>move(b.dataset.id,-1), down:(b)=>move(b.dataset.id,1),
   dup:b=>{ const i=state.pages.findIndex(p=>p.id===b.dataset.id), p=state.pages[i];
@@ -1150,9 +1213,7 @@ function setupPWA(){
 }
 
 /* ===== 啟動 ===== */
-(()=>{ const b=$('autoBtn'); b.setAttribute('aria-pressed','true'); b.querySelector('span').textContent='自動：開'; b.style.color='var(--or)'; })();
 setupPWA(); setMode('document'); renderBench(); show('scCapture');
-setInterval(track,550); track(); requestAnimationFrame(animate);
 </script>
 </body>
 </html>
